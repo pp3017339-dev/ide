@@ -1,0 +1,116 @@
+import sys
+import subprocess
+
+from PySide6.QtWidgets import (
+    QApplication,
+    QMainWindow,
+    QPlainTextEdit,
+    QFileDialog,
+    QSplitter,
+)
+from PySide6.QtGui import QFont, QAction, QKeySequence
+from PySide6.QtCore import Qt
+
+
+class CodeEditor(QPlainTextEdit):
+    def __init__(self):
+        super().__init__()
+        font = QFont("Consolas", 12)
+        self.setFont(font)
+        self.setTabStopDistance(4 * self.fontMetrics().horizontalAdvance(" "))
+
+
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("My Python Code Editor")
+        self.resize(900, 700)
+        self.file_path = None
+
+        self.editor = CodeEditor()
+        self.output = QPlainTextEdit()
+        self.output.setReadOnly(True)
+        self.output.setFont(QFont("Consolas", 11))
+        self.output.setPlaceholderText("Output will appear here...")
+
+        splitter = QSplitter(Qt.Vertical)
+        splitter.addWidget(self.editor)
+        splitter.addWidget(self.output)
+        splitter.setSizes([480, 220])
+        self.setCentralWidget(splitter)
+
+        self.make_menus()
+
+    def make_menus(self):
+        file_menu = self.menuBar().addMenu("File")
+
+        open_action = QAction("Open", self)
+        open_action.setShortcut(QKeySequence("Ctrl+O"))
+        open_action.triggered.connect(self.open_file)
+        file_menu.addAction(open_action)
+
+        save_action = QAction("Save", self)
+        save_action.setShortcut(QKeySequence("Ctrl+S"))
+        save_action.triggered.connect(self.save_file)
+        file_menu.addAction(save_action)
+
+        save_as_action = QAction("Save As", self)
+        save_as_action.setShortcut(QKeySequence("Ctrl+Shift+S"))
+        save_as_action.triggered.connect(self.save_file_as)
+        file_menu.addAction(save_as_action)
+
+        run_menu = self.menuBar().addMenu("Run")
+        run_action = QAction("Run", self)
+        run_action.setShortcut(QKeySequence("F5"))
+        run_action.triggered.connect(self.run_code)
+        run_menu.addAction(run_action)
+
+    def open_file(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Open file", "", "Python files (*.py);;All files (*)"
+        )
+        if path:
+            with open(path, "r", encoding="utf-8") as f:
+                self.editor.setPlainText(f.read())
+            self.file_path = path
+            self.setWindowTitle(f"My Python Code Editor - {path}")
+
+    def save_file(self):
+        if not self.file_path:
+            return self.save_file_as()
+        with open(self.file_path, "w", encoding="utf-8") as f:
+            f.write(self.editor.toPlainText())
+        return True
+
+    def save_file_as(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save file", "", "Python files (*.py);;All files (*)"
+        )
+        if not path:
+            return False
+        self.file_path = path
+        self.setWindowTitle(f"My Python Code Editor - {path}")
+        return self.save_file()
+
+    def run_code(self):
+        if not self.save_file():
+            return
+        self.output.setPlainText("Running...\n")
+        QApplication.processEvents()
+        try:
+            result = subprocess.run(
+                [sys.executable, self.file_path],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.output.setPlainText(result.stdout + result.stderr)
+        except subprocess.TimeoutExpired:
+            self.output.setPlainText("Stopped: program ran longer than 30 seconds.")
+
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    window = MainWindow()
+    window.show()
+    sys.exit(app.exec())
